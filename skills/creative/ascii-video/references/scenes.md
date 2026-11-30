@@ -519,7 +519,11 @@ def render_clip(seg, features, clip_path):
 
         pipe.stdin.write(canvas.tobytes())
 
-    pipe.stdin.close(); pipe.wait(); stderr_fh.close()
+    pipe.stdin.close()
+    returncode = pipe.wait()
+    stderr_fh.close()
+    if returncode:
+        raise subprocess.CalledProcessError(returncode, cmd)
 ```
 
 ### Building Segments from Scene Table
