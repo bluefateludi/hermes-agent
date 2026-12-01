@@ -146,6 +146,17 @@ class TestPatchBatch:
         assert "patch a longer span" in result["error"]
         assert packed_store._entries_for("memory") == [PACKED]
 
+    def test_batch_can_retry_the_span_deletion_example(self, tmp_path, monkeypatch):
+        store = _store_with(tmp_path, monkeypatch, "Drinks hot tea after lunch")
+        failed = json.loads(memory_tool(
+            operations=[{"action": "patch", "old_text": "hot "}], store=store))
+        assert failed["success"] is False
+        error = failed["error"]
+        example, _ = json.JSONDecoder().raw_decode(error[error.index("{"):])
+        retried = json.loads(memory_tool(operations=[example], store=store))
+        assert retried["success"] is True
+        assert store._entries_for("memory") == ["Drinks tea after lunch"]
+
     def test_patch_op_counts_as_destructive_for_staging(self, packed_store):
         # patch rewrites part of an entry: it must be staged (matched_entry pinned)
         # exactly like replace, never replayed against a newer entry.

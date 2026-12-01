@@ -131,7 +131,11 @@ def _over_limit(new_total: int, limit: int) -> str:
 
 
 # Patch content cannot be empty, and 'remove' would drop the sibling facts in the entry.
-PATCH_DROP_HINT = "To drop text inside an entry, patch a longer span that contains it; 'remove' deletes the whole entry."
+PATCH_DROP_HINT = (
+    "To drop text inside an entry, patch a longer span and keep the neighboring text in content. "
+    'For example, to delete "hot " from "hot tea", use {"action":"patch","old_text":"hot tea","content":"tea"}. '
+    "'remove' deletes the whole entry."
+)
 
 
 def _repeated_span_message(old_text: str, count: int) -> str:
