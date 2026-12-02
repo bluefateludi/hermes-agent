@@ -35,6 +35,8 @@ def cmd_status(args: argparse.Namespace) -> int:
     print(f"  store/         {_fmt_bytes(info['store_size_bytes'])}")
     print(f"  legacy-*       {_fmt_bytes(info['legacy_size_bytes'])}")
     print(f"Projects:        {info['project_count']}")
+    if info["gc_pending"]:
+        print("Garbage collection pending.")
 
     projects = sorted(info["projects"], key=lambda p: (p.get("last_touch") or 0), reverse=True)
     if projects:

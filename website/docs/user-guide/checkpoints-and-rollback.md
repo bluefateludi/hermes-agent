@@ -56,6 +56,8 @@ CLI for inspecting and managing the store outside a session:
 | `hermes checkpoints clear` | Nuke the entire checkpoint base (asks first) |
 | `hermes checkpoints clear-legacy` | Delete only the `legacy-*` archives from v1 migration |
 
+When status shows `Garbage collection pending.`, the shared store has queued Git garbage collection for a later prune. Checking status leaves that work queued.
+
 ## How Checkpoints Work
 
 At a high level:

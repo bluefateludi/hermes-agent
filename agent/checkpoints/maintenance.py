@@ -8,6 +8,7 @@ from typing import Dict, Optional
 
 from hermes_cli.gitlock import clear_stale_tmp_packs
 from utils import rmtree_readonly
+from agent.checkpoints.pruning import GC_PENDING_NAME
 from agent.checkpoints.manager import (
     _GIT_TIMEOUT, _LEGACY_PREFIX, _PRUNE_MARKER_NAME, _REFS_PREFIX, _STORE_DIRNAME,
     _dir_size_bytes, _index_path, _list_projects, _pre_v2_shadow_repos,
@@ -482,7 +483,7 @@ def store_status(checkpoint_base: Optional[Path] = None) -> dict:
 
     ``{"base": path, "store_size_bytes": N, "legacy_size_bytes": N,
        "total_size_bytes": N, "project_count": N, "projects": [...],
-       "pre_v2_projects": [...], "legacy_archives": [...]}``
+       "pre_v2_projects": [...], "legacy_archives": [...], "gc_pending": bool}``
 
     ``pre_v2_projects`` covers shadow repos still on the pre-v2 per-project
     layout (``base/<hash>/HEAD``) — distinct from ``legacy_archives``, which
@@ -492,8 +493,10 @@ def store_status(checkpoint_base: Optional[Path] = None) -> dict:
     both layouts.
     """
     base = checkpoint_base or _resolve_checkpoint_base()
+    store = _store_path(base)
     out: dict = {
         "base": str(base),
+        "gc_pending": (store / GC_PENDING_NAME).exists(),
         "store_size_bytes": 0,
         "legacy_size_bytes": 0,
         "total_size_bytes": 0,
@@ -505,7 +508,6 @@ def store_status(checkpoint_base: Optional[Path] = None) -> dict:
     if not base.exists():
         return out
 
-    store = _store_path(base)
     if store.exists():
         out["store_size_bytes"] = _dir_size_bytes(store)
         if (store / "HEAD").exists():
