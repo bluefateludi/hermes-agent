@@ -306,12 +306,11 @@ class TestSkillsShSource:
                 # All contents API calls fail (candidate paths miss)
                 resp.status_code = 404
                 return resp
-            if url.endswith("owner/repo"):
-                # Repo info → default branch
+            if url.endswith("owner/repo/commits/HEAD"):
                 resp.status_code = 200
-                resp.json = lambda: {"default_branch": "main"}
+                resp.json = lambda: {"sha": "commit", "commit": {"tree": {"sha": "tree"}}}
                 return resp
-            if "/git/trees/main" in url:
+            if "/git/trees/tree" in url:
                 resp.status_code = 200
                 resp.json = lambda: {"tree": tree_entries}
                 return resp
@@ -358,10 +357,10 @@ class TestFindSkillInRepoTree:
 
         def _side_effect(url, **kwargs):
             resp = MagicMock()
-            if url.endswith("/davila7/claude-code-templates"):
+            if url.endswith("/davila7/claude-code-templates/commits/HEAD"):
                 resp.status_code = 200
-                resp.json = lambda: {"default_branch": "main"}
-            elif "/git/trees/main" in url:
+                resp.json = lambda: {"sha": "commit", "commit": {"tree": {"sha": "tree"}}}
+            elif "/git/trees/tree" in url:
                 resp.status_code = 200
                 resp.json = lambda: {"tree": tree_entries}
             else:
@@ -410,9 +409,9 @@ class TestRepoRootSkillLayout:
         def _side_effect(url, **kwargs):
             resp = MagicMock()
             resp.status_code = 404
-            if url.rstrip("/").endswith(self.REPO):
-                resp.status_code, resp.json = 200, (lambda: {"default_branch": "main"})
-            elif "/git/trees/main" in url:
+            if url.endswith(self.REPO + "/commits/HEAD"):
+                resp.status_code, resp.json = 200, (lambda: {"sha": "commit", "commit": {"tree": {"sha": "b" * 40}}})
+            elif url.endswith("/git/trees/" + "b" * 40):
                 resp.status_code = 200
                 resp.json = lambda: {"sha": "b" * 40, "truncated": False, "tree": tree}
             elif url.endswith("/contents/SKILL.md"):
@@ -454,7 +453,7 @@ class TestRepoRootSkillLayout:
         # Support files sit directly under the repo root, so the root is the skill directory.
         assert bundle.files["references/free_tools.md"] == b"# Free tools\n"
         assert bundle.identifier == self.IDENTIFIER
-        assert bundle.metadata["source_url"] == f"https://github.com/{self.REPO}/tree/{'b' * 40}"
+        assert bundle.metadata["source_url"] == f"https://github.com/{self.REPO}/tree/commit"
 
     @patch("tools.skills_hub._write_index_cache")
     @patch("tools.skills_hub._read_index_cache", return_value=None)
@@ -693,8 +692,8 @@ class TestCheckForSkillUpdates:
         src = GitHubSource(auth=MagicMock())
         entries = [{"path": f"demo-skill/{p}", "type": "blob", "sha": f"sha-{p}", "size": 3}
                    for p in ("SKILL.md", "scripts/run.sh", "references/notes.md")]
-        api = {"/repos/owner/repo": {"default_branch": "main"},
-               "/repos/owner/repo/git/trees/main": {"sha": tree_sha, "tree": entries}}
+        api = {"/repos/owner/repo/commits/HEAD": {"sha": "commit", "commit": {"tree": {"sha": tree_sha}}},
+               f"/repos/owner/repo/git/trees/{tree_sha}": {"sha": tree_sha, "tree": entries}}
         src._github_json = lambda url, **kw: api[url.split("api.github.com", 1)[1]]
         def _file(repo, path, **kw):
             calls["files"] = calls.get("files", 0) + 1
@@ -2117,6 +2116,7 @@ class TestGitHubSourceFetchMissingReferencedFile:
             {"path": "skills/demo/references/guide.md", "type": "blob", "mode": "100644"},
         ]
         source = self._source()
+        source._repo_commits["owner/repo"] = "commit"
         with patch.object(source, "_fetch_file_content", return_value=md), \
              patch.object(source, "_get_repo_tree", return_value=("main", tree_entries)), \
              patch.object(source, "_fetch_file_bytes", return_value=b"# guide"):

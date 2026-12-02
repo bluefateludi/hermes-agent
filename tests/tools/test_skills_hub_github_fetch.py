@@ -8,6 +8,55 @@ import pytest
 from tools.skills_hub_github import GitHubAuth, GitHubSource
 
 
+@pytest.mark.parametrize("truncated", [False, True])
+def test_private_bundle_contents_are_pinned_to_the_enumerated_commit(monkeypatch, truncated):
+    import tools.skills_hub as hub
+
+    commit, tree = "c" * 40, "a" * 40
+    files = {"demo/SKILL.md": b"See references/note.md", "demo/references/note.md": b"note"}
+    auth = MagicMock(spec=GitHubAuth)
+    auth.get_headers.return_value = {"Authorization": "Bearer example"}
+    source = GitHubSource(auth)
+    api = "https://api.github.com/repos/o/r"
+    raw_misses = []
+
+    def get(url, **kwargs):
+        if url == api + "/commits/HEAD":
+            return httpx.Response(200, json={"sha": commit, "commit": {"tree": {"sha": tree}}})
+        if url == api + "/git/trees/" + tree:
+            return httpx.Response(200, json={"sha": tree, "truncated": truncated,
+                                  "tree": [{"path": p, "type": "blob"} for p in files]})
+        if url.startswith("https://raw.githubusercontent.com/"):
+            raw_misses.append(url)
+            return httpx.Response(404)
+        if url.startswith(api + "/contents/") and kwargs.get("params") == {"ref": commit}:
+            assert kwargs["headers"]["Authorization"] == "Bearer example"
+            return httpx.Response(200, content=files[url.removeprefix(api + "/contents/")])
+        return httpx.Response(404)
+
+    monkeypatch.setattr(hub, "_skills_hub_http_get", get)
+    bundle = source.fetch("o/r/demo")
+    assert bundle is not None
+    assert set(raw_misses) == {f"https://raw.githubusercontent.com/o/r/{commit}/{path}" for path in files}
+    assert bundle.files["references/note.md"] == b"note"
+    assert bundle.metadata["source_revision"] == ("" if truncated else tree)
+    assert source.current_revision("o/r/demo") == bundle.metadata["source_revision"]
+
+
+def test_fetch_without_a_commit_does_not_read_floating_contents(monkeypatch):
+    import tools.skills_hub as hub
+
+    requests = []
+
+    def missing(url, **kwargs):
+        requests.append(url)
+        return httpx.Response(404)
+
+    monkeypatch.setattr(hub, "_skills_hub_http_get", missing)
+    assert GitHubSource(MagicMock(spec=GitHubAuth)).fetch("o/r/demo") is None
+    assert requests == ["https://api.github.com/repos/o/r/commits/HEAD"]
+
+
 @pytest.mark.parametrize("raw_status", [200, 404])
 def test_pinned_file_comes_from_raw_and_spends_no_api_call(monkeypatch, raw_status):
     """Every file of a skill folder was one Contents API call: an anonymous user (60/h) could

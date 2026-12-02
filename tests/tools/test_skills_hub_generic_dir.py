@@ -34,7 +34,7 @@ def test_finds_single_generic_skills_directory_when_slug_is_stale(mock_get, _saf
     for lone, expected in (("skills/SKILL.md", "tencent/wechatreading/skills"), ("skills/bar/SKILL.md", None)):
         tree_entries = [{"path": "README.md", "type": "blob"}, {"path": lone, "type": "blob"}]
         mock_get.side_effect = [
-            MagicMock(status_code=200, json=lambda: {"default_branch": "main"}),
+            MagicMock(status_code=200, json=lambda: {"sha": "commit", "commit": {"tree": {"sha": "tree"}}}),
             MagicMock(status_code=200, json=lambda t=tree_entries: {"tree": t}),
         ]
 

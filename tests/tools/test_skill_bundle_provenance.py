@@ -187,8 +187,8 @@ def test_case_folded_sibling_collision_drops_the_pair():
     assert _referenced_support_paths(skill) == set()
 
 
-def test_github_fetches_pin_to_the_tree_revision(monkeypatch):
-    """#96310 review: every byte fetch carries the tree's SHA as ?ref=."""
+def test_github_fetches_pin_to_the_commit_revision(monkeypatch):
+    """#96310 review: every byte fetch carries the commit SHA as ?ref=."""
     source = GitHubSource(GitHubAuth())
     fetched: list[tuple[str, dict | None]] = []
 
@@ -202,14 +202,14 @@ def test_github_fetches_pin_to_the_tree_revision(monkeypatch):
         "_fetch_file_bytes",
         lambda repo, path, ref=None: fetched.append((path, {"ref": ref} if ref else None)) or b"x",
     )
+    source._repo_commits["owner/repo"] = "commitsha123"
     source._tree_cache["owner/repo"] = (
-        "main",
+        "treesha123",
         [
             {"path": "skill/SKILL.md", "type": "blob", "mode": "100644"},
             {"path": "skill/CONTEXT-FORMAT.md", "type": "blob", "mode": "100644"},
         ],
     )
-    source._tree_revisions["owner/repo"] = "treesha123"
 
     minimal_skill = "---\nname: x\ndescription: x\n---\nSee [the format](CONTEXT-FORMAT.md).\n"
     monkeypatch.setattr(
@@ -222,14 +222,15 @@ def test_github_fetches_pin_to_the_tree_revision(monkeypatch):
     assert bundle is not None
     assert fetched, "expected byte fetches"
     for path, params in fetched:
-        assert params == {"ref": "treesha123"}, path
+        assert params == {"ref": "commitsha123"}, path
 
 
 def test_github_source_rejects_symlink_in_referenced_directory(monkeypatch):
     source = GitHubSource(GitHubAuth())
     monkeypatch.setattr(source, "_fetch_file_content", lambda _repo, path, ref=None: SKILL_MD if path.endswith("SKILL.md") else "x")
+    source._repo_commits["owner/repo"] = "commitsha123"
     source._tree_cache["owner/repo"] = (
-        "main",
+        "treesha123",
         [
             {"path": "skill/SKILL.md", "type": "blob", "mode": "100644"},
             {"path": "skill/references/guide.md", "type": "blob", "mode": "120000"},
@@ -257,8 +258,9 @@ def test_github_source_fetch_downloads_full_skill_directory(monkeypatch):
         source, "_fetch_file_bytes",
         lambda _repo, path, ref=None: fetched.append(path) or b"content-of-" + path.encode(),
     )
+    source._repo_commits["owner/repo"] = "commitsha123"
     source._tree_cache["owner/repo"] = (
-        "main",
+        "treesha123",
         [
             {"path": "skill/SKILL.md", "type": "blob", "mode": "100644"},
             {"path": "skill/reference/audit.md", "type": "blob", "mode": "100644"},
@@ -298,8 +300,9 @@ def test_github_source_fetch_dangling_linked_reference_warns_not_aborts(monkeypa
     monkeypatch.setattr(source, "_fetch_file_bytes", lambda _repo, path, ref=None: b"x")
 
     # Missing entirely -> installs without it.
+    source._repo_commits["owner/repo"] = "commitsha123"
     source._tree_cache["owner/repo"] = (
-        "main",
+        "treesha123",
         [{"path": "skill/SKILL.md", "type": "blob", "mode": "100644"}],
     )
     bundle = source.fetch("owner/repo/skill")
@@ -308,7 +311,7 @@ def test_github_source_fetch_dangling_linked_reference_warns_not_aborts(monkeypa
 
     # Present as a symlink -> hard rejection.
     source._tree_cache["owner/repo"] = (
-        "main",
+        "treesha123",
         [
             {"path": "skill/SKILL.md", "type": "blob", "mode": "100644"},
             {"path": "skill/references/guide.md", "type": "blob", "mode": "120000"},

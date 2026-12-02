@@ -249,10 +249,10 @@ class GitHubSource(SkillSource):
     def __init__(self, auth: GitHubAuth, extra_taps: Optional[list[dict]] = None):
         self.auth = auth
         self.taps = list(self.DEFAULT_TAPS) + list(extra_taps or [])
-        # Per-instance repo -> (default_branch, tree_entries); lives for one
+        # Per-instance repo -> (tree SHA, tree entries); lives for one
         # search/install flow so repeated tree lookups cost no API calls.
         self._tree_cache: dict[str, Optional[tuple[str, list[dict]]]] = {}
-        self._tree_revisions: dict[str, str] = {}
+        self._repo_commits: dict[str, str] = {}
         # repo -> skills.sh.json grouping map; None = fetched, no sidecar.
         self._skillsh_groupings: dict[str, Optional[dict[str, str]]] = {}
         self._rate_limited: bool = False
@@ -296,7 +296,9 @@ class GitHubSource(SkillSource):
         # same revision; an unpinned /contents fetch floats to HEAD and can serve bytes newer
         # than the tree the paths were validated against (TOCTOU). Idempotent + cached.
         tree = self._get_repo_tree(repo)
-        pinned_ref = self._tree_revisions.get(repo)
+        pinned_ref = self._repo_commits.get(repo)
+        if not pinned_ref:
+            return None
         skill_md = self._fetch_file_content(repo, _skill_file_path(skill_dir), ref=pinned_ref)
         if skill_md is None:
             return None
@@ -310,13 +312,13 @@ class GitHubSource(SkillSource):
                 return None
             # A bundle with a transiently failed blob fetch must not record the tree sha: the
             # update check would otherwise see "same revision" and never re-fetch the gap (#101454).
-            revision = (pinned_ref or tree[0]) if complete else ""
+            revision = tree[0] if complete else ""
         else:
             for rel_path in referenced:
-                self._add_support_file(repo, _skill_file_path(skill_dir, rel_path), rel_path, files, rel_path)
+                self._add_support_file(repo, _skill_file_path(skill_dir, rel_path), rel_path,
+                                       files, rel_path, ref=pinned_ref)
             revision = ""
-        url = (f"https://github.com/{repo}/tree/{revision}" + (f"/{skill_path}" if skill_path else "")
-               if revision else f"https://github.com/{repo}/{skill_path}")
+        url = f"https://github.com/{repo}/tree/{pinned_ref}" + (f"/{skill_path}" if skill_path else "")
         return SkillBundle(
             name=skill_dir.split("/")[-1] or repo.split("/")[-1], files=files, source="github", identifier=identifier,
             trust_level=self.trust_level_for(identifier), metadata={"source_url": url, "source_revision": revision},
@@ -328,8 +330,8 @@ class GitHubSource(SkillSource):
         if (split := _split_repo_id(identifier)) is None:
             return ""
         repo, _ = split
-        self._get_repo_tree(repo)  # populates _tree_revisions
-        return self._tree_revisions.get(repo, "")
+        tree = self._get_repo_tree(repo)
+        return tree[0] if tree else ""
 
     def _add_support_file(self, repo: str, item_path: str, rel_path: str, files: dict, shown: str, **kw) -> bool:
         """Fetch one support file into ``files``; a failed fetch warns (naming ``shown``), is skipped, and
@@ -435,29 +437,27 @@ class GitHubSource(SkillSource):
         return skills
 
     def _get_repo_tree(self, repo: str) -> Optional[tuple[str, list[dict]]]:
-        """Cached ``(default_branch, tree_entries)`` for a repo, or None. One install may need the tree
-        several times; caching saves the ``GET /repos/{repo}`` + ``GET .../git/trees/{branch}`` pair each
-        time (~12 of the 60/hr unauthenticated budget before)."""
+        """Resolve HEAD once, then list that commit's root tree. Cache its SHA for update checks;
+        raw and Contents requests need the commit SHA even when the tree listing is truncated."""
         if repo in self._tree_cache:
             return self._tree_cache[repo]
         # Misses are cached too: within one command a truncated/unreachable tree stays that way,
         # and the update check now probes the tree before every fetch (#101454).
         self._tree_cache[repo] = None
-        repo_data = self._github_json(f"{_API}/{repo}")
-        if repo_data is None:
+        head = self._github_json(f"{_API}/{repo}/commits/HEAD", params={"per_page": "1"})
+        if not head or not head.get("sha"):
             return None
-        default_branch = repo_data.get("default_branch", "main")
+        self._repo_commits[repo] = head["sha"]
+        tree_sha = head["commit"]["tree"]["sha"]
         tree_data = self._github_json(
-            f"{_API}/{repo}/git/trees/{default_branch}", params={"recursive": "1"}, timeout=30.0,
+            f"{_API}/{repo}/git/trees/{tree_sha}", params={"recursive": "1"}, timeout=30.0,
         )
         if tree_data is None:
             return None
         if tree_data.get("truncated"):
             logger.debug("Git tree truncated for %s", repo)
             return None
-        if isinstance(tree_data.get("sha"), str) and tree_data["sha"]:
-            self._tree_revisions[repo] = tree_data["sha"]
-        self._tree_cache[repo] = tree = (default_branch, tree_data.get("tree", []))
+        self._tree_cache[repo] = tree = (tree_sha, tree_data.get("tree", []))
         return tree
 
     def _github_json(self, url: str, **kwargs) -> Optional[dict]:
@@ -571,7 +571,7 @@ class GitHubSource(SkillSource):
             return None
 
     def _fetch_file_bytes(self, repo: str, path: str, ref: Optional[str] = None) -> Optional[bytes]:
-        """Fetch exact file bytes. ``ref`` pins to a tree SHA (see ``fetch`` on
+        """Fetch exact file bytes. ``ref`` pins to a commit SHA (see ``fetch`` on
         the TOCTOU); None keeps the legacy unpinned behavior. A pinned file comes from
         raw.githubusercontent.com first: the same bytes at the same commit, outside the REST rate
         limit. Through the Contents API every file in a skill folder cost one call, so an anonymous
