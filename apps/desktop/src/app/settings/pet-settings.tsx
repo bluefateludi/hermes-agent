@@ -273,7 +273,7 @@ export function PetSettings() {
                     triggerHaptic('selection')
                     setPetScale(requestGateway, Number(event.target.value))
                   }}
-                  step={0.05}
+                  step={0.01}
                   value={scale}
                 />
                 <span className="w-9 text-right text-[length:var(--conversation-caption-font-size)] tabular-nums text-(--ui-text-tertiary)">
