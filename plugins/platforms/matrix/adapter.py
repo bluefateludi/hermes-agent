@@ -163,9 +163,7 @@ def _resolve_matrix_bang_command(name: str) -> str | None:
 
 def _normalize_matrix_bang_command(text: str) -> str:
     """Convert Matrix ``!command`` aliases to normal Hermes ``/command`` text."""
-    if not text or not text.startswith("!"):
-        return text
-    match = _MATRIX_BANG_COMMAND_RE.match(text)
+    match = _MATRIX_BANG_COMMAND_RE.match(text.lstrip()) if text else None
     resolved = _resolve_matrix_bang_command(match.group(1)) if match else None
     if resolved is None:
         return text

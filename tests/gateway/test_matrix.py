@@ -462,27 +462,27 @@ class TestMatrixBangCommandAlias:
         )
         return captured_event
 
-    def test_known_bang_command_normalizes_to_slash_command(self):
-        from plugins.platforms.matrix.adapter import _normalize_matrix_bang_command
-
-        assert _normalize_matrix_bang_command("!model") == "/model"
-        assert (
-            _normalize_matrix_bang_command("!queue continue the plan")
-            == "/queue continue the plan"
-        )
-        assert (
-            _normalize_matrix_bang_command("!btw research this")
-            == "/btw research this"
-        )
-        assert _normalize_matrix_bang_command("!tasks") == "/tasks"
-
-
+    @pytest.mark.parametrize(("body", "expected", "is_dm"), [
+        ("!model", "/model", True),
+        ("!queue continue the plan", "/queue continue the plan", True),
+        ("!btw research this", "/btw research this", True),
+        ("!tasks", "/tasks", True),
+        (" !new", "/new", True),
+        ("\t!queue  first\nsecond", "/queue  first\nsecond", False),
+    ])
     @pytest.mark.asyncio
-    async def test_unknown_bang_text_stays_normal_text(self):
-        captured_event = await self._dispatch_text("!important note")
+    async def test_known_bang_command_dispatches(self, body, expected, is_dm):
+        event = await self._dispatch_text(body, is_dm=is_dm)
+        assert event is not None
+        assert event.message_type == MessageType.COMMAND
+        assert event.text == expected
 
+    @pytest.mark.parametrize("body", ["!important note", "  !important note"])
+    @pytest.mark.asyncio
+    async def test_unknown_bang_text_stays_normal_text(self, body):
+        captured_event = await self._dispatch_text(body)
         assert captured_event is not None
-        assert captured_event.text == "!important note"
+        assert captured_event.text == body
         assert captured_event.message_type == MessageType.TEXT
         assert captured_event.get_command() is None
 
