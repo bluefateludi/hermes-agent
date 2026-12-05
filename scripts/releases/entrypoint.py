@@ -123,18 +123,25 @@ def _is_claim_run(row: dict, claim_tag: str, commit: str) -> bool:
         head_sha=row.get("headSha"), claim_tag=claim_tag, commit=commit)
 
 
-def _attempt_run(execute, repository: str, ref: str, commit: str) -> dict | None:
-    """The workflow run for ``ref`` at ``commit``, or None when none is listed."""
-    raw = execute([
+def _claim_runs(inspect, repository: str, ref: str, commit: str) -> list[dict]:
+    """List runs for a claim, refusing when GitHub's answer cannot establish that list."""
+    raw = inspect([
         "gh", "run", "list", "--repo", repository, "--workflow", WORKFLOW, "--limit", "100",
         "--json", RUN_FIELDS,
     ])
     try:
-        rows = json.loads(raw or "[]")
-    except json.JSONDecodeError:
-        return None
-    return next((row for row in rows if isinstance(row, dict) and _is_claim_run(row, ref, commit)
-                 and row.get("url") and row.get("databaseId") is not None), None)
+        rows = json.loads(raw or "")
+    except json.JSONDecodeError as exc:
+        raise ReleaseRefused(f"gh run list returned invalid JSON while checking {ref}") from exc
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise ReleaseRefused(f"gh run list did not return a list of workflow runs for {ref}")
+    return [row for row in rows if _is_claim_run(row, ref, commit)]
+
+
+def _attempt_run(execute, repository: str, ref: str, commit: str) -> dict | None:
+    """The workflow run for ``ref`` at ``commit``, or None when none is listed."""
+    return next((row for row in _claim_runs(execute, repository, ref, commit)
+                 if row.get("url") and row.get("databaseId") is not None), None)
 
 
 def _refuse_outstanding(outstanding: tuple[str, int, str], *, repo: Path, remote: str,
@@ -245,7 +252,7 @@ def release(commit: str, *, bump: str, repo: Path, remote: str, repository: str,
     refusal = None
     if outstanding is not None:
         refusal = _refuse_outstanding(outstanding, repo=repo, remote=remote,
-                                      repository=repository, execute=execute)
+                                      repository=repository, execute=inspect or execute)
         if confirm_abandon is None:
             raise refusal
     published_version, published_commit = published
@@ -446,11 +453,7 @@ def publish(version: str, *, repository: str, dispatch, inspect=None, head_versi
 
 def _in_progress_runs(inspect, repository: str, tag: str, commit: str) -> list[dict]:
     """Release runs of ``tag`` that have not completed, as ``gh run list`` rows."""
-    rows = json.loads(inspect([
-        "gh", "run", "list", "--repo", repository, "--workflow", WORKFLOW, "--limit", "100",
-        "--json", RUN_FIELDS,
-    ]) or "[]")
-    return [row for row in rows if row["status"] != "completed" and _is_claim_run(row, tag, commit)]
+    return [row for row in _claim_runs(inspect, repository, tag, commit) if row["status"] != "completed"]
 
 
 def _abandon_attempt(version: str, attempt: int, tag: str, *, repo: Path, remote: str,

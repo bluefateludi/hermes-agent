@@ -443,6 +443,29 @@ def test_refusal_for_an_attempt_that_never_started_offers_only_abandon(source, c
     assert "gh run rerun" not in text
 
 
+@pytest.mark.parametrize("operation", ["release", "abandon"])
+@pytest.mark.parametrize("output", ["[", "", '{"message":"unavailable"}', "[null]"])
+def test_unreadable_run_list_leaves_outstanding_attempt_intact(source, operation, output):
+    from scripts.releases.entrypoint import ReleaseRefused, abandon
+
+    commit = git(source, "rev-parse", "HEAD")
+    _claim(source, "0.21.5", commit)
+
+    def inspect(command):
+        if command[:3] == ["gh", "release", "view"]:
+            return json.dumps({"isDraft": True})
+        assert command[:3] == ["gh", "run", "list"]
+        return output
+
+    with pytest.raises(ReleaseRefused, match=r"gh run list.*rc\.1-v0\.21\.5"):
+        if operation == "release":
+            _release(source, commit, execute=inspect, confirm_abandon=lambda _: pytest.fail("unexpected prompt"))
+        else:
+            abandon("0.21.5", repo=source, remote="origin", repository="example/hermes-agent",
+                    inspect=inspect, execute=lambda cmd: pytest.fail(f"unexpected mutation: {cmd}"))
+    assert git(source, "tag", "--list", "*rc.*") == "rc.1-v0.21.5"
+
+
 def test_successive_attempts_reserve_increasing_native_epochs(source):
     _release(source, git(source, "rev-parse", "HEAD"))
     _mark(source, "0.21.5")
