@@ -247,6 +247,7 @@ export function UpdatesOverlay() {
   }, [isBackend, open, phase])
 
   const canCloseApplying = isBackend
+  const scrollBody = isBackend || phase === 'error' || (phase === 'idle' && status?.error)
   const dialogClassName = updatesDialogClass(portal, phase, status, updateAvailable, isBackend)
 
   const handleClose = (next: boolean) => {
@@ -287,9 +288,7 @@ export function UpdatesOverlay() {
       {/* This dialog has no inputs, so Radix's default autofocus would land on
           the close button and trigger its tooltip immediately on open. */}
       <DialogContent
-        // The error box grows (output, inline report notice): let the body
-        // scroll there so short windows still reach Upload.
-        bodyClassName={cn('p-0 gap-0', phase !== 'error' && !isBackend && 'overflow-hidden')}
+        bodyClassName={cn('p-0 gap-0', !scrollBody && 'overflow-hidden')}
         className={dialogClassName}
         onOpenAutoFocus={preventCloseButtonAutoFocus}
         showCloseButton={phase !== 'applying' || canCloseApplying}

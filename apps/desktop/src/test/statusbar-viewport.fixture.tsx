@@ -5,8 +5,10 @@ import { MemoryRouter } from 'react-router'
 
 import { ContextUsagePanel } from '@/app/shell/context-usage-panel'
 import { StatusbarControls, type StatusbarItem } from '@/app/shell/statusbar-controls'
+import { UpdatesOverlay } from '@/app/updates-overlay'
 import { createBrowserZoom } from '@/lib/browser-zoom'
 import { $statusbarHiddenIds } from '@/store/statusbar-prefs'
+import { $updateOverlayOpen, $updateStatus } from '@/store/updates'
 
 const categories = ['system', 'tools', 'memory', 'skills', 'conversation', 'thinking', 'images', 'other'].map(
   (id, index) => ({ color: 'teal', id, label: id, tokens: 1000 * (index + 1) })
@@ -58,6 +60,20 @@ items.push({
   variant: 'menu'
 })
 
+items.push({
+  id: 'version-client',
+  label: 'App version',
+  onSelect: () => {
+    $updateStatus.set({
+      supported: true,
+      message: Array.from({ length: 50 }, (_, i) => `Traceback frame ${i}`).join('\n'),
+      error: `Invalid config: ${'x'.repeat(200)}`
+    })
+    $updateOverlayOpen.set(true)
+  },
+  variant: 'action'
+})
+
 const zoom = createBrowserZoom('/statusbar-viewport-test')
 Object.assign(window, { setTestZoom: zoom.setPercent })
 
@@ -66,6 +82,7 @@ createRoot(document.getElementById('root')!).render(
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div style={{ flex: 1 }} />
       <StatusbarControls items={items} />
+      <UpdatesOverlay />
     </div>
   </MemoryRouter>
 )

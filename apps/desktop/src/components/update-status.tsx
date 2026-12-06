@@ -500,7 +500,9 @@ function UpdateStatusCardBody({
         )}
         <div className="min-w-0">
           <p className="font-medium">{view.line}</p>
-          {view.error && <p className="mt-1 text-xs text-muted-foreground">{view.error}</p>}
+          {view.error && (
+            <p className="mt-1 select-text whitespace-pre-wrap wrap-anywhere text-xs text-muted-foreground">{view.error}</p>
+          )}
           {view.tone !== 'unsupported' && (
             <p className="mt-1 text-xs text-muted-foreground">
               {u.lastChecked(relativeTime(status?.fetchedAt, u))}

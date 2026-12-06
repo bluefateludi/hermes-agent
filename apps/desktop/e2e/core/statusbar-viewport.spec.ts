@@ -140,3 +140,26 @@ test('statusbar visibility menu scrolls to its final command in a scaled short v
     await page.close()
   }
 })
+
+test('the update-check dialog scrolls to the end of a selectable traceback', async () => {
+  const page = await browser.newPage({ viewport: { width: 800, height: 420 }, reducedMotion: 'reduce' })
+
+  try {
+    await page.goto(url)
+    await page.getByRole('button', { name: 'App version', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    const error = dialog.getByText(/^Traceback frame 0/)
+    await expect(error).toHaveCSS('user-select', 'text')
+    await expect(error).toHaveCSS('white-space', 'pre-wrap')
+    expect(await error.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+
+    // Wheel input must reach the actions below the traceback in a short window.
+    const retry = dialog.getByRole('button', { name: 'Check now' })
+    await expect(retry).not.toBeInViewport()
+    await dialog.hover()
+    await page.mouse.wheel(0, 4000)
+    await expect(retry).toBeInViewport()
+  } finally {
+    await page.close()
+  }
+})
