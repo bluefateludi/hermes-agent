@@ -640,13 +640,18 @@ def _prompt_reasoning_effort_selection(efforts, current_effort="", *, default_la
 
     n = len(ordered)
     rows = [_label(effort) for effort in ordered] + [label for _, label in tail]
-    idx = _radiolist("Select reasoning effort:", rows, default_idx)
+    description = (
+        "Reasoning effort controls how much the model thinks before answering.\n"
+        "Higher levels can help with harder tasks, take longer, and cost more per request."
+    )
+    idx = _radiolist("Select reasoning effort:", rows, default_idx, description=description)
     if idx is not None:
         if idx < 0:
             return None
         print()
     else:
         print("Select reasoning effort:")
+        print(description)
         for i, row in enumerate(rows, 1):
             print(f"  {i}. {row}")
         print()

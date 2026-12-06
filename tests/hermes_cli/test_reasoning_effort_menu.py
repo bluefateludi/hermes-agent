@@ -7,6 +7,7 @@ def test_reasoning_menu_orders_minimal_before_low(monkeypatch):
 
     def _fake_radiolist(title, items, *, selected=0, cancel_returns=None, description=None):
         captured["items"] = items
+        captured["description"] = description
         captured["selected"] = selected
         return selected  # pick the pre-selected (current) entry
 
@@ -18,12 +19,24 @@ def test_reasoning_menu_orders_minimal_before_low(monkeypatch):
     )
 
     assert selected == "medium"
+    assert captured["description"]
+
     assert [item.split()[0] for item in captured["items"][:4]] == [
         "minimal",
         "low",
         "medium",
         "high",
     ]
+
+
+def test_reasoning_help_survives_numbered_fallback(monkeypatch, capsys):
+    from hermes_cli import curses_ui
+
+    monkeypatch.setattr(curses_ui, "_run_curses_menu", lambda **kwargs: kwargs["fallback"]())
+    monkeypatch.setattr(curses_ui, "_read_numbered_choice", lambda prompt: 1)
+
+    assert _prompt_reasoning_effort_selection(["low", "high"]) == "high"
+    assert "cost" in capsys.readouterr().out.lower()
 
 
 def test_current_reasoning_effort_reads_dict_form():
