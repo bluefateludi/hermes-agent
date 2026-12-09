@@ -4783,7 +4783,9 @@ class TelegramAdapter(TelegramContactMixin, TelegramHeldInboundMixin, TelegramRe
     def _media_send_kwargs(
         self, chat_id: str, reply_to: Optional[str], metadata: Optional[dict[str, Any]]) -> tuple[Optional[int], dict[str, Any]]:
         """Return ``(reply_to_id, base_kwargs)`` shared by every native media send."""
-        reply_to_id = self._reply_to_message_id_for_send(reply_to, metadata, reply_to_mode=self._reply_to_mode)
+        reply_to_id = None
+        if self._reply_to_mode != "off":
+            reply_to_id = self._reply_to_message_id_for_send(reply_to, metadata)
         thread_kwargs = self._thread_kwargs_for_send(
             chat_id, self._metadata_thread_id(metadata), metadata, reply_to_message_id=reply_to_id, reply_to_mode=self._reply_to_mode)
         return reply_to_id, {

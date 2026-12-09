@@ -54,6 +54,28 @@ class TestSendWithReplyToMode:
     """Tests for send() method respecting reply_to_mode."""
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(("mode", "expected_anchor"), [("off", None), ("first", 999), ("all", 999)])
+    async def test_voice_reply_in_topic(self, adapter_factory, tmp_path, mode, expected_anchor):
+        adapter = adapter_factory(reply_to_mode=mode)
+        adapter._bot = MagicMock()
+        adapter._bot.send_voice = AsyncMock(return_value=MagicMock(message_id=1))
+        voice = tmp_path / "reply.ogg"
+        voice.write_bytes(b"OggS")
+        metadata = {
+            "thread_id": "42",
+            "telegram_dm_topic_reply_fallback": True,
+            "telegram_reply_to_message_id": "345",
+        }
+
+        result = await adapter.send_voice("12345", str(voice), reply_to="999", metadata=metadata)
+
+        assert result.success, result.error
+        adapter._bot.send_voice.assert_awaited_once()
+        kwargs = adapter._bot.send_voice.await_args.kwargs
+        assert kwargs.get("reply_to_message_id") == expected_anchor
+        assert kwargs["message_thread_id"] == 42
+
+    @pytest.mark.asyncio
     async def test_off_mode_no_reply_threading(self, adapter_factory):
         adapter = adapter_factory(reply_to_mode="off")
         adapter._bot = MagicMock()
